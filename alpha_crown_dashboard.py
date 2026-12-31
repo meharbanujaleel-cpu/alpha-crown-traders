@@ -28,7 +28,9 @@ if mode == "1. Stock":
         op = st.number_input("Order Price", 0.0)
         sp = st.number_input("Sell Price", 0.0)
         if st.form_submit_button("Save") and p:
-            requests.post(URL, json={"sheet": "stock", "row": [p, q, op, sp]})
+            new_stk = pd.concat([stk, pd.DataFrame([{"Product": p, "Stock": q, "Order_Price": op, "Sell_Price": sp}])], ignore_index=True)
+            rows = [["Product", "Stock", "Order_Price", "Sell_Price"]] + new_stk.values.tolist()
+            requests.post(URL, json={"sheet": "stock", "rows": rows})
             st.rerun()
 elif mode == "2. Retail Sale" and not stk.empty:
     with st.sidebar.form("f2", clear_on_submit=True):
@@ -39,7 +41,9 @@ elif mode == "2. Retail Sale" and not stk.empty:
         col = st.number_input("Collected (Rs)", 0.0)
         if st.form_submit_button("Save Sale") and sh:
             r = stk[stk["Product"] == p].iloc[0]
-            requests.post(URL, json={"sheet": "sales", "row": [str(d), p, sh, u, float(r["Order_Price"]), float(r["Sell_Price"]), col]})
+            new_sls = pd.concat([sls, pd.DataFrame([{"Date": str(d), "Product": p, "Shop": sh, "Units": u, "Order_Price": float(r["Order_Price"]), "Sell_Price": float(r["Sell_Price"]), "Collected": col}])], ignore_index=True)
+            rows = [["Date", "Product", "Shop", "Units", "Order_Price", "Sell_Price", "Collected"]] + new_sls.values.tolist()
+            requests.post(URL, json={"sheet": "sales", "rows": rows})
             st.rerun()
 elif mode == "3. Expense":
     with st.sidebar.form("f3", clear_on_submit=True):
@@ -47,7 +51,9 @@ elif mode == "3. Expense":
         cat = st.selectbox("Type", ["Rent", "Transport", "Salary", "Bills", "Other"])
         amt = st.number_input("Amount (Rs)", 0.0)
         if st.form_submit_button("Save Expense") and amt > 0:
-            requests.post(URL, json={"sheet": "exp", "row": [str(d), cat, amt]})
+            new_exp = pd.concat([exp, pd.DataFrame([{"Date": str(d), "Category": cat, "Amount": amt}])], ignore_index=True)
+            rows = [["Date", "Category", "Amount"]] + new_exp.values.tolist()
+            requests.post(URL, json={"sheet": "exp", "rows": rows})
             st.rerun()
 
 for col_name in ["Stock", "Order_Price", "Sell_Price"]:
