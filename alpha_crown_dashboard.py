@@ -1,48 +1,60 @@
-﻿import streamlit as st, pandas as pd
+import streamlit as st
+import pandas as pd
+import requests
 from datetime import date
-from streamlit_gsheets import GSheetsConnection
 
 st.set_page_config(page_title="Alpha Crown Traders", layout="wide")
-
-if "auth" not in st.session_state: st.session_state.auth = False
+if "auth" not in st.session_state:
+    st.session_state.auth = False
 if not st.session_state.auth:
     st.title("Alpha Crown Traders - Login")
     if st.text_input("Enter Shop PIN", type="password") == st.secrets.get("SHOP_PIN", "1234"):
-        st.session_state.auth = True; st.rerun()
+        st.session_state.auth = True
+        st.rerun()
     st.stop()
 
 st.title("Alpha Crown Traders")
-conn = st.connection("gsheets", type=GSheetsConnection)
-stk = conn.read(worksheet="stock", ttl=0).dropna(how="all")
-sls = conn.read(worksheet="sales", ttl=0).dropna(how="all")
-exp = conn.read(worksheet="exp", ttl=0).dropna(how="all")
+URL = st.secrets["WEB_APP_URL"]
+raw = requests.get(URL).json()
+stk = pd.DataFrame(raw["stock"][1:], columns=raw["stock"][0])
+sls = pd.DataFrame(raw["sales"][1:], columns=raw["sales"][0])
+exp = pd.DataFrame(raw["exp"][1:], columns=raw["exp"][0])
 
 mode = st.sidebar.radio("Add Record:", ["1. Stock", "2. Retail Sale", "3. Expense"])
-
 if mode == "1. Stock":
     with st.sidebar.form("f1", clear_on_submit=True):
-        p, q, op, sp = st.text_input("Product"), st.number_input("Add Qty", 0), st.number_input("Order Price", 0.0), st.number_input("Sell Price", 0.0)
+        p = st.text_input("Product")
+        q = st.number_input("Add Qty", 0)
+        op = st.number_input("Order Price", 0.0)
+        sp = st.number_input("Sell Price", 0.0)
         if st.form_submit_button("Save") and p:
-            prev = stk.loc[stk["Product"] == p, "Stock"].sum() if (not stk.empty and p in stk["Product"].values) else 0
-            stk = pd.concat([stk[stk["Product"] != p] if not stk.empty else stk, pd.DataFrame([{"Product": p, "Stock": q + prev, "Order_Price": op, "Sell_Price": sp}])], ignore_index=True)
-            conn.update(worksheet="stock", data=stk); st.rerun()
-
+            requests.post(URL, json={"sheet": "stock", "row": [p, q, op, sp]})
+            st.rerun()
 elif mode == "2. Retail Sale" and not stk.empty:
     with st.sidebar.form("f2", clear_on_submit=True):
-        d, p, sh, u, col = st.date_input("Date", date.today()), st.selectbox("Product", stk["Product"]), st.text_input("Retail Shop"), st.number_input("Units", 1), st.number_input("Collected (Rs)", 0.0)
+        d = st.date_input("Date", date.today())
+        p = st.selectbox("Product", stk["Product"])
+        sh = st.text_input("Retail Shop")
+        u = st.number_input("Units", 1)
+        col = st.number_input("Collected (Rs)", 0.0)
         if st.form_submit_button("Save Sale") and sh:
-            row = stk[stk["Product"] == p].iloc[0]
-            sls = pd.concat([sls, pd.DataFrame([{"Date": str(d), "Product": p, "Shop": sh, "Units": u, "Order_Price": row["Order_Price"], "Sell_Price": row["Sell_Price"], "Collected": col}])], ignore_index=True)
-            conn.update(worksheet="sales", data=sls)
-            stk.loc[stk["Product"] == p, "Stock"] = (stk.loc[stk["Product"] == p, "Stock"] - u).clip(lower=0)
-            conn.update(worksheet="stock", data=stk); st.rerun()
-
+            r = stk[stk["Product"] == p].iloc[0]
+            requests.post(URL, json={"sheet": "sales", "row": [str(d), p, sh, u, float(r["Order_Price"]), float(r["Sell_Price"]), col]})
+            st.rerun()
 elif mode == "3. Expense":
     with st.sidebar.form("f3", clear_on_submit=True):
-        d, cat, amt = st.date_input("Date", date.today()), st.selectbox("Type", ["Rent", "Transport", "Salary", "Bills", "Other"]), st.number_input("Amount (Rs)", 0.0)
+        d = st.date_input("Date", date.today())
+        cat = st.selectbox("Type", ["Rent", "Transport", "Salary", "Bills", "Other"])
+        amt = st.number_input("Amount (Rs)", 0.0)
         if st.form_submit_button("Save Expense") and amt > 0:
-            exp = pd.concat([exp, pd.DataFrame([{"Date": str(d), "Category": cat, "Amount": amt}])], ignore_index=True)
-            conn.update(worksheet="exp", data=exp); st.rerun()
+            requests.post(URL, json={"sheet": "exp", "row": [str(d), cat, amt]})
+            st.rerun()
+
+for col_name in ["Stock", "Order_Price", "Sell_Price"]:
+    if not stk.empty: stk[col_name] = pd.to_numeric(stk[col_name], errors="coerce").fillna(0)
+for col_name in ["Units", "Order_Price", "Sell_Price", "Collected"]:
+    if not sls.empty: sls[col_name] = pd.to_numeric(sls[col_name], errors="coerce").fillna(0)
+if not exp.empty: exp["Amount"] = pd.to_numeric(exp["Amount"], errors="coerce").fillna(0)
 
 profit = ((sls["Sell_Price"] - sls["Order_Price"]) * sls["Units"]).sum() if not sls.empty else 0
 d_coll = sls["Collected"].sum() / max(sls["Date"].nunique(), 1) if not sls.empty else 0
