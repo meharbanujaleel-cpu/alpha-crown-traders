@@ -5,9 +5,14 @@ from urllib.parse import quote
 st.set_page_config(page_title="Alpha Crown Order", page_icon="logo.png.jpg")
 st.logo("logo.png.jpg")
 URL = st.secrets["WEB_APP_URL"]
-get_df = lambda s: pd.DataFrame(requests.get(URL, params={"sheet": s}).json())
+all_data = requests.get(URL).json()
+
+def get_df(tab):
+    rows = all_data.get(tab, [])
+    return pd.DataFrame(rows[1:], columns=rows[0]) if len(rows) > 1 else pd.DataFrame(columns=rows[0] if rows else [])
 
 df_shops = get_df("shops")
+
 url_code = st.query_params.get("code", "")
 code = st.sidebar.text_input("Shop Code", value=url_code, type="password").strip()
 match = df_shops[df_shops["Code"].astype(str) == code]
