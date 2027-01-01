@@ -12,12 +12,6 @@ def get_df(tab):
     return pd.DataFrame(rows[1:], columns=rows[0]) if len(rows) > 1 else pd.DataFrame(columns=rows[0] if rows else [])
 
 df_shops = get_df("shops")
-
-def get_df(tab):
-    rows = all_data.get(tab, [])
-    return pd.DataFrame(rows[1:], columns=rows[0]) if len(rows) > 1 else pd.DataFrame(columns=rows[0] if rows else [])
-
-df_shops = get_df("shops")
 url_code = st.query_params.get("code", "")
 code = st.sidebar.text_input("Shop Code", value=url_code).strip().upper()
 st.sidebar.button("🔓 Login")
@@ -29,9 +23,9 @@ else:
     match = pd.DataFrame()
 
 if match.empty:
-    st.info("👈 Enter your Shop Code in the sidebar and tap Login.")
-    st.write("Debug — Tabs loaded:", list(all_data.keys()))
-    st.write("Debug — Shops table:", df_shops)
+    st.info("👈 Enter your Shop Code in the sidebar and click Login.")
+    st.write("Tabs loaded:", list(all_data.keys()))
+    st.write("Shops data:", df_shops)
     st.stop()
 
 if match.empty:
