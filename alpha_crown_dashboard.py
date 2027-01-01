@@ -25,6 +25,10 @@ stk = pd.DataFrame(raw["stock"][1:], columns=raw["stock"][0]) if len(raw["stock"
 sls = pd.DataFrame(raw["sales"][1:], columns=raw["sales"][0]) if len(raw["sales"]) > 1 else pd.DataFrame(columns=sls_cols)
 exp = pd.DataFrame(raw["exp"][1:], columns=raw["exp"][0]) if len(raw["exp"]) > 1 else pd.DataFrame(columns=exp_cols)
 
+shp_cols = ["Shop", "Phone", "Code", "Area", "Credit_Limit"]
+shp = pd.DataFrame(raw["shops"][1:], columns=raw["shops"][0]) if ("shops" in raw and len(raw["shops"]) > 1) else pd.DataFrame(columns=shp_cols)
+all_shops = sorted(list(set(shp["Shop"].dropna().tolist() + (sls["Shop"].dropna().tolist() if not sls.empty else []))))
+
 for c in ["Stock", "Order_Price", "Sell_Price"]:
     if not stk.empty: stk[c] = pd.to_numeric(stk[c], errors="coerce").fillna(0)
 for c in ["Qty", "Order_Price", "Sell_Price", "Collected", "Discount", "Total_SP"]:
@@ -50,7 +54,9 @@ elif mode == "2. Retail Sale" and not stk.empty:
     with st.sidebar.form("f2", clear_on_submit=True):
         d = st.date_input("Date", date.today())
         p = st.selectbox("Product", stk["Product"])
-        sh = st.text_input("Retail Shop")
+        sh_pick = st.selectbox("Select Saved Shop (or type new below)", [""] + all_shops)
+        sh_new = st.text_input("Or New Retail Shop Name").strip()
+        sh = sh_new if sh_new else sh_pick
         qty = st.number_input("Order Qty", 1)
         disc = st.number_input("Total Discount (Rs)", 0.0)
         col = st.number_input("Collected (Rs)", 0.0)
@@ -146,6 +152,44 @@ with t3:
             new_pay = pd.DataFrame([{"Date": str(date.today()), "Product": "Credit Payment", "Shop": pay_shop, "Qty": 0, "Order_Price": 0.0, "Sell_Price": 0.0, "Collected": pay_amt, "Discount": 0.0, "Total_SP": 0.0}])
             requests.post(URL, json={"sheet": "sales", "rows": [sls_cols] + pd.concat([sls, new_pay], ignore_index=True)[sls_cols].values.tolist()})
             st.rerun()
+
+    st.divider()
+    st.subheader("🔍 Shop 360° Search & Analytics")
+    q_shop = st.selectbox("Type to Search Shop Name", [""] + all_shops, key="search_shop")
+    if q_shop:
+        if not shp.empty and q_shop in shp["Shop"].values:
+            inf = shp[shp["Shop"] == q_shop].iloc[0]
+            st.caption(f"📍 Area: {inf.get('Area', '-')} | 📞 Phone: {inf.get('Phone', '-')} | 💳 Limit: Rs {inf.get('Credit_Limit', '-')}")
+        s_sub = sls[sls["Shop"] == q_shop].copy() if not sls.empty else pd.DataFrame(columns=sls_cols)
+        billed, paid = s_sub["Total_SP"].sum(), s_sub["Collected"].sum()
+        s_profit = (s_sub["Total_SP"] - (s_sub["Order_Price"] * s_sub["Qty"])).sum()
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Total Billed", f"Rs {billed:,.0f}")
+        m2.metric("Total Collected", f"Rs {paid:,.0f}")
+        m3.metric("Pending Balance", f"Rs {billed - paid:,.0f}")
+        m4.metric("Net Profit / Loss", f"Rs {s_profit:,.0f}")
+
+        col1, col2 = st.columns(2)
+        with col1:
+            st.write("**⭐ Frequent Orders**")
+            ord_only = s_sub[s_sub["Product"] != "Credit Payment"]
+            if not ord_only.empty:
+                freq = ord_only.groupby("Product", as_index=False).agg(Orders=("Date", "count"), Total_Qty=("Qty", "sum")).sort_values("Total_Qty", ascending=False)
+                st.dataframe(freq, width="stretch", hide_index=True)
+        with col2:
+            st.write("**💰 Collection & Bill History**")
+            if not s_sub.empty:
+                st.dataframe(s_sub[["Date", "Product", "Qty", "Total_SP", "Collected"]].sort_values("Date", ascending=False), width="stretch", hide_index=True)
+
+    with st.expander("➕ Add / Update Shop Directory"):
+        ns1, ns2, ns3 = st.columns(3)
+        n_name, n_phone, n_area = ns1.text_input("Shop Name").strip(), ns2.text_input("Phone").strip(), ns3.text_input("Area").strip()
+        if st.button("Save Shop Details") and n_name:
+            new_sh = pd.DataFrame([{"Shop": n_name, "Phone": n_phone, "Code": "", "Area": n_area, "Credit_Limit": 50000}])
+            upd_shp = pd.concat([shp[shp["Shop"] != n_name] if not shp.empty else shp, new_sh], ignore_index=True)
+            requests.post(URL, json={"sheet": "shops", "rows": [shp_cols] + upd_shp[shp_cols].values.tolist()})
+            st.rerun()
+
 
 with t4:
     view_sls = f_sls.drop(columns=["Date_dt"], errors="ignore").copy()
