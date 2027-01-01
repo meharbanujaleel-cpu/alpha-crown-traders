@@ -3,6 +3,7 @@ from datetime import date
 from urllib.parse import quote
 
 st.set_page_config(page_title="Alpha Crown Order", page_icon="logo.png.jpg")
+st.markdown("<style>#MainMenu, footer, header {visibility: hidden;}</style>", unsafe_allow_html=True)
 st.logo("logo.png.jpg")
 URL = st.secrets["WEB_APP_URL"]
 all_data = requests.get(URL).json()
@@ -13,17 +14,15 @@ def get_df(tab):
 
 df_shops = get_df("shops")
 url_code = st.query_params.get("code", "")
-code = st.text_input("Enter Shop Code (e.g. MPC101)", value=url_code).strip().upper()
+code = st.text_input("Enter Shop Code", value=url_code, type="password").strip().upper()
 
-if "Code" in df_shops.columns:
+match = pd.DataFrame()
+if "Code" in df_shops.columns and code:
     df_shops["Code"] = df_shops["Code"].astype(str).str.strip().str.upper()
     match = df_shops[df_shops["Code"] == code]
-else:
-    st.error("⚠️ Google Apps Script hasn't synced the 'shops' tab yet! Redeploy Apps Script as New Version.")
-    st.stop()
 
 if match.empty:
-    st.info("Type your allotted Shop Code above and press Enter.")
+    st.info("Enter your allotted Shop Code above to continue.")
     st.stop()
 
 shop = match.iloc[0]
@@ -56,7 +55,6 @@ if st.session_state.cart:
     cols = ["Date", "Shop", "Phone", "Product", "Qty", "Rate", "Total", "Notes", "Status"]
     st.dataframe(pd.DataFrame(st.session_state.cart, columns=cols)[["Product", "Qty", "Notes"]], use_container_width=True)
     if st.button("🚀 Submit Full Order"):
-        df_ord = pd.concat([get_df("orders"), pd.DataFrame(st.session_state.cart, columns=cols)], ignore_index=True)
-        requests.post(URL, json={"sheet": "orders", "rows": [df_ord.columns.tolist()] + df_ord.values.tolist()})
+        requests.post(URL, json={"sheet": "orders", "append_rows": st.session_state.cart})
         st.session_state.cart = []
         st.success("Order sent to Alpha Crown Traders!")
