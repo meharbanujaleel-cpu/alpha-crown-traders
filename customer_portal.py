@@ -15,7 +15,7 @@ df_shops = get_df("shops")
 
 url_code = st.query_params.get("code", "")
 code = st.sidebar.text_input("Shop Code", value=url_code, type="password").strip()
-match = df_shops[df_shops["Code"].astype(str) == code]
+match = df_shops[df_shops["Code"].astype(str) == code] if "Code" in df_shops.columns else pd.DataFrame()
 if match.empty:
     st.info("👈 Tap the top-left arrow (>) and enter your Shop Code.")
     st.stop()
