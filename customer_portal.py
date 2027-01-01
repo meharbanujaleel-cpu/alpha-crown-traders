@@ -2,8 +2,8 @@ import streamlit as st, pandas as pd, requests
 from datetime import date
 from urllib.parse import quote
 
-st.set_page_config(page_title="Alpha Crown Order", page_icon="logo.png")
-st.logo("logo.png")
+st.set_page_config(page_title="Alpha Crown Order", page_icon="logo.png.jpg")
+st.logo("logo.png.jpg")
 URL = st.secrets["WEB_APP_URL"]
 get_df = lambda s: pd.DataFrame(requests.get(URL, params={"sheet": s}).json())
 
