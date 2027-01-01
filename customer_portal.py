@@ -13,23 +13,17 @@ def get_df(tab):
 
 df_shops = get_df("shops")
 url_code = st.query_params.get("code", "")
-code = st.sidebar.text_input("Shop Code", value=url_code).strip().upper()
-st.sidebar.button("🔓 Login")
+code = st.text_input("Enter Shop Code (e.g. MPC101)", value=url_code).strip().upper()
 
 if "Code" in df_shops.columns:
     df_shops["Code"] = df_shops["Code"].astype(str).str.strip().str.upper()
     match = df_shops[df_shops["Code"] == code]
 else:
-    match = pd.DataFrame()
-
-if match.empty:
-    st.info("👈 Enter your Shop Code in the sidebar and click Login.")
-    st.write("Tabs loaded:", list(all_data.keys()))
-    st.write("Shops data:", df_shops)
+    st.error("⚠️ Google Apps Script hasn't synced the 'shops' tab yet! Redeploy Apps Script as New Version.")
     st.stop()
 
 if match.empty:
-    st.info("👈 Tap the top-left arrow (>) and enter your Shop Code.")
+    st.info("Type your allotted Shop Code above and press Enter.")
     st.stop()
 
 shop = match.iloc[0]
